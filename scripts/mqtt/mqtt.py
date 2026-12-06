@@ -1068,11 +1068,24 @@ def check_server_availability(host, port, retry_interval):
             time.sleep(retry_interval)
 
 def handle_shutdown(signum, frame):
-    # was "Exception in main loop: {e}" - a signal handler has no e (NameError while shutting down)
-    print(f"Signal {signum} received. Service will be stopped...")
+    # Only leaves the main loop - stop_client() does the rest, from main()'s finally. The signal interrupts the main
+    # thread wherever it is (e.g. inside client.publish()); paho calls (loop_stop, publish) from inside the handler can
+    # wait on paho's own thread and locks. Once, stopping the service took 70 s on a box (ended by the broker's
+    # keep-alive timeout, rc 16) and held up the whole power-off - the box seemed not to switch off. The exact hang
+    # could not be reproduced; TimeoutStopSec=10 in mupi_mqtt.service is the guarantee, this keeps the handler minimal.
+    # (was "Exception in main loop: {e}" - a signal handler has no e: NameError while shutting down)
+    print(f"Signal {signum} received. Service will be stopped...", flush=True)
+    raise SystemExit(0)
+
+
+def stop_client():
+    # The goodbye to the broker and the end of paho's thread, once the main loop has been left (see handle_shutdown).
+    try:
+        client.publish(mqtt_topic + '/' + mqtt_clientId + '/state', "offline", qos=0)
+        client.disconnect()
+    except Exception as e:
+        print(f"Saying goodbye to the broker: {e!r}", flush=True)
     client.loop_stop()
-    client.publish(mqtt_topic + '/' + mqtt_clientId + '/state', "offline", qos=0)
-    exit(0)
 
 ###############################################################################################################
 
@@ -1153,6 +1166,13 @@ def main():
         # with its cause and the next round follows - before, the handler printed an undefined signum: every error ended
         # the service with a NameError that hid it (issue #154). Paho's own thread reconnects to the broker.
         systeminfo_at = time.monotonic()
+        try:
+            main_loop(systeminfo_at)
+        finally:
+            stop_client()
+
+
+def main_loop(systeminfo_at):
         while True:
             try:
                 ssid, signal_strength, signal_quality = get_wifi()
