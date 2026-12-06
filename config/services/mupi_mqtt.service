@@ -18,5 +18,8 @@ ExecStart=/usr/bin/python3 -B /usr/local/bin/mupibox/mqtt.py
 # Phase 13b (B4): same on-abort -> on-failure switch as mupi_hat_control.
 Restart=on-failure
 RestartSec=60
+# The power-off waits for this service (network.target is ordered after it): if mqtt.py does not end within
+# 10 s it is killed, instead of the systemd default of 90 s - the box looked like it did not switch off.
+TimeoutStopSec=10
 [Install]
 WantedBy=basic.target
