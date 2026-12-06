@@ -67,6 +67,14 @@
 		fi
 		G_DIETPI-NOTIFY 2 "Detected $ADAPTER connection loss. Reconnecting..."
 		reconnect "$ADAPTER"
+		# A USB adapter that still reaches nothing after the re-connect (broken, e.g. after a USB error) was
+		# re-connected here every 30 seconds for ever, and the onboard WiFi never took over: the box stayed
+		# offline. mupi_wifi_select.sh brings the onboard WiFi up and moves the default route to it.
+		if [[ $ADAPTER == "$("${IFACE_TOOL}" usb)" ]] && ! { GATEWAY=$(G_GET_NET -i "$ADAPTER" gateway) && ping -nq -c "$PINGS" -W 2 -I "$ADAPTER" "$GATEWAY" &> /dev/null; }
+		then
+			G_DIETPI-NOTIFY 2 "$ADAPTER still reaches nothing - letting the onboard WiFi take over"
+			systemd-run --no-block --property=KillMode=process /usr/local/bin/mupibox/mupi_wifi_select.sh &> /dev/null
+		fi
 		G_DIETPI-NOTIFY 0 'Completed'
 		FAILS=0
 	done

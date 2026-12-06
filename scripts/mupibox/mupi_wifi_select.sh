@@ -7,15 +7,17 @@
 # the onboard link is only taken down after the USB link has an address, the default route and reaches
 # the router; if the USB link does not hold up afterwards, the onboard WiFi is brought back.
 
-IFACE_TOOL="/usr/local/bin/mupibox/mupi_wifi_iface.sh"
-LOG="/home/dietpi/mupi_wifi_select.log" # not in /tmp or /var/log: both are RAM disks that are emptied at every boot
+# (the MUPI_WIFI_* variables are only set by the automatic tests, kidsnext/tests/test_wifi_select.sh)
+IFACE_TOOL="${MUPI_WIFI_IFACE_TOOL:-/usr/local/bin/mupibox/mupi_wifi_iface.sh}"
+LOG="${MUPI_WIFI_LOG:-/home/dietpi/mupi_wifi_select.log}" # not in /tmp or /var/log: both are RAM disks that are emptied at every boot
+LOCK="${MUPI_WIFI_LOCK:-/run/mupi-wifi-select.lock}"
 WAIT_SECONDS=15 # for the USB link to reach the router once it has an address
 USB_BRING_UP_SECONDS=15 # for the USB adapter to connect at all: after that the onboard WiFi takes over
 
 # Events for both adapters arrive within a moment: run one after the other, the last one sees the final state.
 # The lock file is closed again (9>&-) for everything started below: the WiFi programs that ifup starts in the
 # background (wpa_supplicant, dhclient) keep running after this script, and would keep the lock for ever.
-exec 9> /run/mupi-wifi-select.lock
+exec 9> "${LOCK}"
 flock -w 180 9 || exit 0
 
 log() { echo "$(date '+%F %T') $*" >> "${LOG}"; }
@@ -60,6 +62,27 @@ eth0_gateway() {
 	[ -z "${gw}" ] && gw=$(awk '/^iface[ \t]+eth0[ \t]+inet[ \t]+static/ { s = 1; next } /^(iface|auto|allow-)/ { s = 0 } s && $1 == "gateway" { print $2; exit }' /etc/network/interfaces /etc/network/interfaces.d/* 2>/dev/null)
 	[ -z "${gw}" ] && gw=$(grep -h "option routers" /var/lib/dhcp/dhclient.eth0.leases* 2>/dev/null | tail -n 1 | awk '{gsub(";", "", $3); print $3}')
 	echo "${gw}"
+}
+
+# The default route must go over a link that works. An adapter can have an address without working:
+# dhclient that gets no answer falls back to the old, still valid lease from its lease file and sets the
+# default route through that adapter all the same. Found on a live box (USB adapter broken by a USB
+# error at boot: address + default route on it, nothing reached, the onboard WiFi worked - no internet,
+# no Spotify until the route was moved by hand). Moves the default route to "$1" if the current one
+# does not reach the router but "$1" does.
+route_via_working() {
+	local i="$1" gw routed
+	[ -n "${i}" ] && has_ip "${i}" || return 1
+	routed=$(ip -4 route show default 2>/dev/null | awk '{for (n = 1; n < NF; n++) if ($n == "dev") print $(n + 1)}' | head -n 1)
+	[ "${routed}" = "${i}" ] && return 0
+	[ "${routed}" = "eth0" ] && lan_connected && return 0
+	if [ -n "${routed}" ] && reaches_router "${routed}"; then
+		return 0
+	fi
+	reaches_router "${i}" || return 1
+	gw=$(router_address)
+	log "default route ${routed:+via ${routed} }reaches nothing - moving it to ${i} (router ${gw})"
+	ip route replace default via "${gw}" dev "${i}" >> "${LOG}" 2>&1
 }
 
 wait_for_ip() {
@@ -163,6 +186,8 @@ if ! { has_ip "${usb}" && reaches_router "${usb}"; }; then
 	if [ -n "${onboard}" ] && ! has_ip "${onboard}"; then
 		bring_up "${onboard}"
 	fi
+	# The USB adapter may still have an address and the default route (old DHCP lease) without working.
+	[ -n "${onboard}" ] && route_via_working "${onboard}"
 	exit 0
 fi
 
@@ -191,6 +216,8 @@ if [ -n "${onboard}" ] && [ "${onboard}" != "${usb}" ] && has_ip "${onboard}"; t
 		if [ "${reachable}" -ne 1 ]; then
 			log "${usb} does not reach the router without ${onboard} - bringing ${onboard} back"
 			bring_up "${onboard}"
+			# (the default route was given to the USB adapter above: it has to move back)
+			route_via_working "${onboard}"
 		fi
 	fi
 elif [ -n "${gw:=$(router_address)}" ] && ! ip -4 route show default dev "${usb}" | grep -q default && ! lan_connected; then
