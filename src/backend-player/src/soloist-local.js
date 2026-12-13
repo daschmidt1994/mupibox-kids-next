@@ -382,6 +382,8 @@ module.exports = {
   webState,
   sdkState,
   deviceName: () => deviceName,
+  /** what Soloist reports: playing, buffering, paused, stopped - null while not known */
+  status: () => state?.status ?? null,
   // (for trying the mapping with a recorded message)
   _message: onMessage,
 }
