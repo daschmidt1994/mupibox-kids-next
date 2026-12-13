@@ -652,6 +652,18 @@ const soloistLocal = require('./soloist-local')
 const spotifyCtl = () => (soloistLocal.ready() ? soloistLocal.api : spotifyApi)
 // Spotify's block of the Web API stops a command only when it would go there
 const webBlocked = () => (soloistLocal.ready() ? 0 : spotifyBlockedUntil())
+// whether Spotify is silent on the box: the display's own report (displaySpotifySilent), but Soloist's status while it
+// plays there - the display's SDK plays nothing then and always reports silent (see spotify-silence.js)
+const { spotifySilent } = require('./spotify-silence')
+let displaySpotifySilent = false
+function refreshSpotifySilent() {
+  currentMeta.spotifySilent = spotifySilent({
+    displaySilent: displaySpotifySilent,
+    soloistReady: soloistLocal.ready(),
+    soloistStatus: soloistLocal.status(),
+  })
+  return currentMeta.spotifySilent
+}
 
 // KN: Spotify Soloist (kidsnext/soloist/mupi-kn-soloist) - Spotify's own player without a browser, with the parents'
 // API key. Running, it is the box's Spotify player; the display's (Web Playback SDK) is kept as the fallback. Spotify
@@ -953,7 +965,7 @@ function getLogicalDay(now, resetHour) {
 
 function isActuallyPlaying() {
   if (!currentMeta.currentPlayer) return false
-  if (currentMeta.currentPlayer === 'spotify') return currentMeta.pause === false && !currentMeta.spotifySilent
+  if (currentMeta.currentPlayer === 'spotify') return currentMeta.pause === false && !refreshSpotifySilent()
   if (currentMeta.currentPlayer === 'mplayer') return currentMeta.playing === true
   return false
 }
@@ -3593,7 +3605,8 @@ app.get('/display/spotify-silent/:on', (req, res) => {
     res.status(409).json({ error: 'not the display device' })
     return
   }
-  currentMeta.spotifySilent = req.params.on === '1'
+  displaySpotifySilent = req.params.on === '1'
+  refreshSpotifySilent()
   res.json({ ok: true })
 })
 
@@ -3616,6 +3629,7 @@ app.get('/local', (_req, res) => {
   // landen nicht in der Response, obwohl die Mutationen am Objekt
   // ankommen.
   // (generation: which start this is - a stop of the display's background playback names it, see ?gen=)
+  refreshSpotifySilent()
   res.json({ ...currentMeta, generation: playbackRequest })
 })
 
