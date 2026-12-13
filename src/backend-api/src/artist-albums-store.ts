@@ -194,6 +194,21 @@ export function artistAlbumsProgress(artistId: string, groups: string): { have: 
 }
 
 /**
+ * KN: how many albums of the artist's whole list are still to be asked - 0: complete (only the one-page check is left),
+ * undefined: nothing kept yet (a new artist). A whole list being asked anew (every 3 to 5 weeks) counts what is left.
+ * For the Smart-Sync's order (spotify-sync/artist-order.ts).
+ */
+export function artistAlbumsRemaining(artistId: string, groups: string): number | undefined {
+  const kept = read(keyOf(artistId, groups))
+  if (!kept) return undefined
+  const progress =
+    kept.progress && Date.now() - kept.progress.startedAt < PROGRESS_MAX_AGE_MS ? kept.progress : undefined
+  if (progress) return Math.max(0, (progress.total || 0) - progress.albums.length)
+  if (kept.fullAt) return Date.now() - kept.fullAt < fullEvery(keyOf(artistId, groups)) ? 0 : Math.max(1, kept.total)
+  return undefined
+}
+
+/**
  * The artist's albums, newest first: kept, checked with one page, or asked whole (see above).
  * staleOnError: when Spotify cannot be asked (a block, no network), a kept list is handed out instead of the error -
  * the display goes on showing it; the sync wants the error (to stop and wait for a block).

@@ -20,9 +20,10 @@ import {
   resolveItemCategoryFromAlbumType,
   resolvePlaylistCategory,
 } from './categorizer'
+import { orderArtistSubscriptions } from './artist-order'
 import type { CategoryType } from './category-types'
 import type { DiscoveredPlaylist, FailedSource, SpotifySyncConfig, SyncItem } from './types'
-import { type AlbumPage, artistAlbums } from '../artist-albums-store'
+import { type AlbumPage, artistAlbums, artistAlbumsRemaining } from '../artist-albums-store'
 import { noteSpotifyBlock, spotifyBlock } from '../spotify-block'
 // KN: the box's own budget for Spotify requests
 import { currentSpotifyKind, SpotifyBudgetError, type SpotifyRequestKind, takeSpotifyRequest } from '../spotify-budget'
@@ -437,7 +438,8 @@ export async function resolveSyncItems(
   // Phase 17c: whole-artist subscriptions. Pull the artist's albums, sort by
   // release date (≈ chronological), apply the optional [range_from..range_to]
   // window (1-indexed, Phase 17d), and add each as an album-promotion item.
-  for (const sub of config.artists ?? []) {
+  // (KN: complete lists first, then new artists, then the lists still being asked - see artist-order.ts)
+  for (const sub of orderArtistSubscriptions(config.artists ?? [], artistAlbumsRemaining)) {
     if (!sub?.id) continue
     if (stoppedBy) {
       failures.push(`artist ${sub.name || sub.id}`)
