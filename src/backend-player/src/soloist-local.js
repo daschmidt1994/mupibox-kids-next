@@ -65,9 +65,13 @@ function connect() {
     } catch {
       return
     }
-    onMessage(m)
-    for (const w of [...waiters]) w(m)
+    receive(m)
   }
+}
+
+function receive(m) {
+  onMessage(m)
+  for (const w of [...waiters]) w(m)
 }
 
 function onMessage(m) {
@@ -331,6 +335,17 @@ async function play(options = {}, retried = false) {
   }
 }
 
+// resolves true when Soloist, after loading ('buffering' / 'idle'), plays or pauses; false after `ms`
+const LOAD_MS = 6000
+function untilLoaded(ms) {
+  let loading = false
+  return waitFor((m) => {
+    if (m?.type !== 'playback_changed') return false
+    if (m.status === 'buffering' || m.status === 'idle') loading = true
+    return loading && (m.status === 'playing' || m.status === 'paused')
+  }, ms)
+}
+
 async function playNow(options = {}, retried = false) {
   const uri = options.context_uri || options.uris?.[0]
   if (!uri) {
@@ -340,6 +355,7 @@ async function playNow(options = {}, retried = false) {
   // (a track came 0.2 s after the play; a restart and its login take about 2 s - waiting 8 s made the children wait 10 s
   // for the first play after the box was switched on)
   const started = waitFor(hasTrack, 4000)
+  const loaded = untilLoaded(LOAD_MS)
   await command({ command: 'play', uri })
   // (seen after a start of the box: Soloist logged in, took the album, said "playing" - and resolved no track, until it
   // was restarted; seen again with the clock synchronised, the first play 75 s after its login)
@@ -348,6 +364,10 @@ async function playNow(options = {}, retried = false) {
     throw Object.assign(new Error('Soloist started no track'), { soloist: true })
   }
   const skips = Math.max(0, Math.min(200, Number(options.offset?.position) || 0))
+  // (Weiterhören: Soloist loads the album a moment after the play - 'buffering', often 'idle' - and starts at its first
+  // track afterwards; skips in that time are answered but lost. Seen 15.12.2026 on Jakob's box: 6 skips to track 7, the
+  // first 4 lost -> track 3, every time the album was resumed. So the skips wait until it plays or pauses again.)
+  if (skips > 0 || options.position_ms > 0) await loaded
   for (let i = 0; i < skips; i++) {
     const changed = waitFor((m) => m?.type === 'track_changed', 3000)
     await command({ command: 'skip_next' })
@@ -386,4 +406,7 @@ module.exports = {
   status: () => state?.status ?? null,
   // (for trying the mapping with a recorded message)
   _message: onMessage,
+  // (for the tests: a stand-in socket and its messages)
+  _socket: (s) => (ws = s),
+  _receive: receive,
 }
