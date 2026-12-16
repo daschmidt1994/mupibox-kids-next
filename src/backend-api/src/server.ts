@@ -67,6 +67,7 @@ import { setFeedHeadReader } from './podcast-search'
 import { EpisodeState, episodeStateSettings } from './episode-state'
 import { uiScale } from './ui-scale'
 import { noteSpotifyRequests } from './spotify-budget'
+import { describeSavedResume } from './resume-log'
 import { browserGuard, corsOptionsFor, isAllowedHost, isLoopback, localOnly, localOrElternSession, logValue, PROXY_PORT, setConfiguredHosts, viaProxy } from './request-guard'
 
 // Force IPv4 for DNS lookups to avoid EAI_AGAIN errors on Raspberry Pi
@@ -4135,6 +4136,8 @@ app.post('/api/addresume', (req, res) => {
     // should sort to position 1 on the resume page after frontend's
     // DESC sort by lastPlayedAt.
     const incoming = { ...req.body, lastPlayedAt: now }
+    const savedLine = describeSavedResume(incoming)
+    if (savedLine) console.log(`${new Date().toLocaleString()}: [MuPiBox-Server] Weiterhören gespeichert: ${savedLine} (key=${incomingKey}).`)
     const index = data.findIndex((item: any) => resumeKeyOf(item) === incomingKey)
     if (index !== -1) {
       data[index] = incoming
