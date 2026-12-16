@@ -9,6 +9,7 @@
 const fs = require('node:fs')
 const os = require('node:os')
 const { execFile } = require('node:child_process')
+const { describeResumeRequest } = require('./resume-log')
 
 const DATA = '/var/lib/mupibox-kn/soloist'
 // (the last state as Soloist sent it, for looking at on the box)
@@ -374,6 +375,14 @@ async function playNow(options = {}, retried = false) {
     if (!(await changed)) break
   }
   if (options.position_ms > 0) await command({ command: 'seek', position_ms: Math.round(options.position_ms) })
+  // (what was asked for and where it landed - the save side is logged by the API server on /api/addresume)
+  const resumeLine = describeResumeRequest({
+    skips,
+    positionMs: options.position_ms,
+    landedTitle: webState().item?.name,
+    landedMs: webState().progress_ms,
+  })
+  if (resumeLine) log.info(`${new Date().toLocaleString()}: [Soloist] ${resumeLine}`)
   return { body: {} }
 }
 
