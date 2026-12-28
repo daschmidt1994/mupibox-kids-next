@@ -781,6 +781,29 @@ export class SpotifyApiService {
     })
   }
 
+  // A single song (the library can hold one of its own, see track-entry.ts): its name, artists, album and cover
+  async getTrack(trackId: string): Promise<{
+    id: string
+    name: string
+    artists: Array<{ id?: string; name?: string }>
+    album: { id?: string; name?: string; images?: unknown[] } | null
+    duration_ms?: number
+  }> {
+    const cacheKey = `track_${trackId}`
+
+    return this.executeWithCache(cacheKey, async () => {
+      // biome-ignore lint/suspicious/noExplicitAny: the SDK's track type is wider than what is kept here
+      const result = (await this.spotifyApi.tracks.get(trackId, 'DE')) as any
+      return {
+        id: result.id,
+        name: result.name,
+        artists: (result.artists ?? []).map((a: { id?: string; name?: string }) => ({ id: a.id, name: a.name })),
+        album: result.album ? { id: result.album.id, name: result.album.name, images: result.album.images ?? [] } : null,
+        duration_ms: result.duration_ms,
+      }
+    })
+  }
+
   async getPlaylist(playlistId: string, forceBackgroundRefresh = false): Promise<SpotifyApiPlaylistDetails> {
     const cacheKey = `playlist_${playlistId}`
 
@@ -883,10 +906,13 @@ export class SpotifyApiService {
   // Validation method
   async validateSpotifyResource(
     id: string,
-    type: 'album' | 'show' | 'audiobook' | 'artist' | 'playlist',
+    type: 'album' | 'show' | 'audiobook' | 'artist' | 'playlist' | 'track',
   ): Promise<boolean> {
     try {
       switch (type) {
+        case 'track':
+          await this.getTrack(id)
+          return true
         case 'album':
           await this.getAlbum(id)
           return true

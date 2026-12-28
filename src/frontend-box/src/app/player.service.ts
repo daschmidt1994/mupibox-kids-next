@@ -136,7 +136,10 @@ export class PlayerService {
           return false
         }
 
-        if (media.playlistid) {
+        // (a single song: only it - the player pauses when Spotify hangs songs of its own on it)
+        if (media.trackid) {
+          url = `spotify/now/spotify:track:${encodeURIComponent(media.trackid)}:0:0`
+        } else if (media.playlistid) {
           url = `spotify/now/spotify:playlist:${encodeURIComponent(media.playlistid)}:0:0`
         } else if (media.id) {
           url = `spotify/now/spotify:album:${encodeURIComponent(media.id)}:0:0`
@@ -175,7 +178,9 @@ export class PlayerService {
       return false
     }
 
-    if (media.playlistid) {
+    if (media.trackid) {
+      url = `spotify/now/spotify:track:${encodeURIComponent(media.trackid)}:1:${media.resumespotifyprogress_ms || 0}`
+    } else if (media.playlistid) {
       url = `spotify/now/spotify:playlist:${encodeURIComponent(media.playlistid)}:${media.resumespotifytrack_number}:${media.resumespotifyprogress_ms}`
     } else if (media.id) {
       url = `spotify/now/spotify:album:${encodeURIComponent(media.id)}:${media.resumespotifytrack_number}:${media.resumespotifyprogress_ms}`
@@ -242,6 +247,8 @@ export class PlayerService {
       url = `nastrack:${entry.position}`
     } else if (media.type === 'tidal') {
       url = `tidaltrack:${entry.position}`
+    } else if (media.trackid) {
+      url = `spotify/now/spotify:track:${encodeURIComponent(media.trackid)}:1:0`
     } else if (media.playlistid) {
       url = `spotify/now/spotify:playlist:${encodeURIComponent(media.playlistid)}:${entry.position}:0`
     } else if (media.audiobookid) {

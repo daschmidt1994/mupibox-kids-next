@@ -196,6 +196,7 @@ export class PlayerPage implements OnInit, AfterViewInit {
     const m = this.media
     if (m.type === 'library' || m.type === 'nas' || m.type === 'tidal') return pair(local?.currentTracknr, local?.totalTracks)
     if (m.type !== 'spotify') return ''
+    if (m.trackid) return ''
     if (m.playlistid && (spotify?.playlist?.total_tracks ?? 0) > 0) return pair(spotify?.playlist?.current_track_position, spotify?.playlist?.total_tracks)
     if (m.showid && spotify?.show_details) return pair(spotify.show_details.current_episode_position, spotify.show_details.total_episodes)
     if (m.audiobookid && spotify?.audiobook) return pair(spotify.audiobook.current_chapter_position, spotify.audiobook.total_chapters)
@@ -349,6 +350,8 @@ export class PlayerPage implements OnInit, AfterViewInit {
   private contextSeenFor = ''
   private contextGone = 0
   private albumEnded = false
+  // a single song (media.trackid): seen playing on this page
+  private songSeen = false
   progress = 0
   // The place just chosen on the progress bar (percent), until the player reports it: the next reports still had the
   // old place for a moment, and the dot jumped back before it moved to the new one (reported by Andreas)
@@ -638,14 +641,16 @@ export class PlayerPage implements OnInit, AfterViewInit {
       // of this album was seen playing, three ticks in a row with one that is not in it are its end: back to the
       // list, which stops the playback (ionViewWillLeave). Only for albums and playlists - a podcast or audiobook
       // plays in its show's context, which the entry does not name.
-      let expected = this.media.playlistid
+      let expected = this.media.trackid
+        ? ''
+        : this.media.playlistid
         ? `spotify:playlist:${this.media.playlistid}`
         : !this.media.showid && !this.media.audiobookid && this.media.id
           ? `spotify:album:${this.media.id}`
           : ''
       // (started from the parents' app or Telegram: the page knows only title and artist, not the album - the first
       // album or playlist seen playing is the one)
-      if (!expected && !this.media.showid && !this.media.audiobookid && /^spotify:(album|playlist):/.test(sp?.context_uri ?? '')) {
+      if (!expected && !this.media.trackid && !this.media.showid && !this.media.audiobookid && /^spotify:(album|playlist):/.test(sp?.context_uri ?? '')) {
         expected = this.contextSeenFor || (sp?.context_uri as string)
       }
       if (expected && sp?.context_uri === expected && sp.in_context !== undefined) {
@@ -659,6 +664,17 @@ export class PlayerPage implements OnInit, AfterViewInit {
           this.albumEnded = true
           this.isLeaving = true
           this.leavePage('album end (Spotify autoplay went on with another album)')
+        }
+      }
+      // A single song of the library: once it was seen playing, another song is Spotify's autoplay (or a skip) - back
+      // to the list at once, which stops it (the player pauses it as well, see backend-player soloist-local.js)
+      if (this.media.trackid && sp?.item?.id) {
+        if (sp.item.id === this.media.trackid) this.songSeen = true
+        else if (this.songSeen && !this.isLeaving) {
+          this.songSeen = false
+          this.albumEnded = true
+          this.isLeaving = true
+          this.leavePage('single song over (another song came)')
         }
       }
       // The album's last track coming to its end: the box stops there itself, before Spotify's autoplay (an account
@@ -1121,6 +1137,10 @@ export class PlayerPage implements OnInit, AfterViewInit {
           id: `${track.position}`,
           name: track.name,
         }))
+      } else if (this.media.trackid) {
+        // (a single song: the list is the song - nothing to ask Spotify for)
+        this.trackListTitle = this.media.title
+        this.trackList = [{ position: 1, id: this.media.trackid, name: this.media.title }]
       } else if (this.media.playlistid) {
         const info = await firstValueFrom(this.spotifyService.getPlaylistInfo(this.media.playlistid))
         this.trackListTitle = info.playlist_name
@@ -1239,6 +1259,7 @@ export class PlayerPage implements OnInit, AfterViewInit {
       }
       return actualPosition === entry.position
     }
+    if (this.media.trackid) return true
     if (this.media.playlistid) {
       return this.currentPlayedSpotify?.playlist?.current_track_position === entry.position
     }

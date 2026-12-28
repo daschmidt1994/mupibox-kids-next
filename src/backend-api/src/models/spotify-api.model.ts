@@ -105,7 +105,7 @@ export interface SpotifyApiArtistDetails {
 
 export interface SpotifyValidationRequest {
   id: string
-  type: 'album' | 'show' | 'audiobook' | 'artist' | 'playlist'
+  type: 'album' | 'show' | 'audiobook' | 'artist' | 'playlist' | 'track'
 }
 
 export interface SpotifyValidationResponse {

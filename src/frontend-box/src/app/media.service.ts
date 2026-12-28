@@ -67,8 +67,16 @@ function storedSpotifyAlbum(item: Media): Media | undefined {
   return { ...item, type: 'spotify', artist: item.artist || 'Unknown Artist', cover: localizeCoverUrl(item.cover) }
 }
 
+// A single song of the library ({ trackid, title, artist, cover }): it carries its name and cover itself, nothing is
+// asked of Spotify for it (the player plays spotify:track:<id> - only that song)
+function storedSpotifyTrack(item: Media): Media {
+  const cover = item.cover && !item.cover.includes('nocover') ? localizeCoverUrl(item.cover) : '../assets/images/nocover_mupi.png'
+  return { ...item, type: 'spotify', title: item.title || 'Lied', artist: item.artist || 'Unknown Artist', cover }
+}
+
 // The data.json row a Spotify entry comes from (Media.row): what is looked up for it
 function rowKey(item: Media): string | undefined {
+  if (item.trackid) return `t:${item.trackid}`
   if (item.query) return `q:${item.query}`
   if (item.artistid && !item.id) return `a:${item.artistid}`
   if (item.showid) return `s:${item.showid}`
@@ -1133,7 +1141,12 @@ export class MediaService {
                             // a whole TIDAL artist: its albums, from the box's TIDAL service (through the player)
                             () => item.type === 'tidal' && item.tidalKind === 'artist' && !!item.id && !isResumeEntry(item),
                             this.tidalArtistAlbums(item),
-                            of([item]), // Single album. Also return as array, so we always have the same data type
+                            iif(
+                              // a single song: its own name and cover (see storedSpotifyTrack)
+                              () => item.type === 'spotify' && !!item.trackid,
+                              of([storedSpotifyTrack(item)]),
+                              of([item]), // Single album. Also return as array, so we always have the same data type
+                            ),
                           ),
                         ),
                       ),

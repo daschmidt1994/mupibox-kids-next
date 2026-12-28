@@ -13,6 +13,8 @@ export interface Media {
   title?: string
   query?: string
   id?: string
+  // a single song of the library (spotify:track:<id>): it plays on its own, without its album
+  trackid?: string
   artistid?: string
   showid?: string
   playlistid?: string

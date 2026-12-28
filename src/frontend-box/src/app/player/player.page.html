@@ -269,7 +269,7 @@
           </div>
           <div class="kp-row kp-row-seek">
             <button class="kp-btn kp-seek" type="button" (click)="seekBack()"><svg class="kp-solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.5 6v12L3 12zM21 6v12l-8.5-6z" /></svg></button>
-            @if (media.type === 'spotify' && (media.category == 'music' || media.category == 'other')) {
+            @if (media.type === 'spotify' && !media.trackid && (media.category == 'music' || media.category == 'other')) {
               <button class="kp-btn kp-seek" type="button" [class.kp-on]="media.shuffle" (click)="toggleshuffle()"><ion-icon name="shuffle-outline"></ion-icon></button>
             }
             <button class="kp-btn kp-seek" type="button" (click)="seekForward()"><svg class="kp-solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5 6v12L21 12zM3 6v12l8.5-6z" /></svg></button>
@@ -369,12 +369,12 @@
                 </ion-button>
               </ion-col>
               <ion-col size="4" class="ion-text-center">
-                @if (!media.shuffle) {
+                @if (!media.shuffle && !media.trackid) {
                   <ion-button class="km-minor" (click)="toggleshuffle()" color="light">
                     <ion-icon slot="icon-only" name="shuffle-outline" class="small-icon"></ion-icon>
                   </ion-button>
                 }
-                @if (media.shuffle) {
+                @if (media.shuffle && !media.trackid) {
                   <ion-button class="km-minor" (click)="toggleshuffle()" color="dark">
                     <ion-icon slot="icon-only" name="shuffle-outline" class="small-icon"></ion-icon>
                   </ion-button>

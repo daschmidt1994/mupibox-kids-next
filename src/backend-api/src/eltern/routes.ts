@@ -1925,7 +1925,8 @@ export function createElternApiRouter(deps: ElternRouterDeps): Router {
         break
       }
       case 'spotify': {
-        if (item.playlistid) url = `spotify/now/spotify:playlist:${enc(String(item.playlistid))}:0:0`
+        if (item.trackid) url = `spotify/now/spotify:track:${enc(String(item.trackid))}:0:0`
+        else if (item.playlistid) url = `spotify/now/spotify:playlist:${enc(String(item.playlistid))}:0:0`
         else if (item.id) url = `spotify/now/spotify:album:${enc(String(item.id))}:0:0`
         else if (item.showid) url = `spotify/now/spotify:episode:${enc(String(item.showid))}:0:0`
         else if (item.audiobookid) url = `spotify/now/spotify:show:${enc(String(item.audiobookid))}:0:0`
