@@ -2004,7 +2004,7 @@ const coverOf = (it) => it.cover_override ?? it.cover ?? (serviceCover(it) || it
 
 // Spotify entries that only name an artist are not playable on their own (the box looks their albums up itself)
 // Entries that subscribe a whole Spotify artist (only artistid): a folder of that artist's albums (as on the box)
-const isSpotifyArtist = (it) => it && it.type === 'spotify' && !!it.artistid && !it.id && !it.playlistid && !it.showid && !it.audiobookid && !it.isResume
+const isSpotifyArtist = (it) => it && it.type === 'spotify' && !!it.artistid && !it.id && !it.trackid && !it.playlistid && !it.showid && !it.audiobookid && !it.isResume
 const spotifyArtistTile = (it) => ({
   kind: 'spartist',
   title: itemArtist(it) || itemTitle(it),
@@ -2028,7 +2028,7 @@ const tidalArtistTile = (it) => ({
   index: it._index,
 })
 const playable = (it) =>
-  it && typeof it === 'object' && (it.type !== 'tidal' || svc.tidal) && !it.isResume && it.category !== 'resume' && it.type !== 'library' && !(it.type === 'spotify' && !it.id && !it.playlistid && !it.showid && !it.audiobookid) && !isTidalArtist(it)
+  it && typeof it === 'object' && (it.type !== 'tidal' || svc.tidal) && !it.isResume && it.category !== 'resume' && it.type !== 'library' && !(it.type === 'spotify' && !it.id && !it.trackid && !it.playlistid && !it.showid && !it.audiobookid) && !isTidalArtist(it)
 
 async function loadHear() {
   // (whether TIDAL is on: its entries only then - see playable)
@@ -2086,7 +2086,7 @@ function badgeOf(it) {
   if (it.type === 'tidal') return 'TIDAL'
   return ''
 }
-const ENTRY_IDENT = ['type', 'id', 'playlistid', 'showid', 'audiobookid', 'artistid', 'title', 'artist']
+const ENTRY_IDENT = ['type', 'id', 'trackid', 'playlistid', 'showid', 'audiobookid', 'artistid', 'title', 'artist']
 const entryIdent = (it) => Object.fromEntries(ENTRY_IDENT.map((k) => [k, it[k] ?? null]))
 const entryTile = (it) => ({ kind: 'entry', title: itemTitle(it), sub: itemArtist(it) === itemTitle(it) ? '' : itemArtist(it), subIsName: true, cover: coverOf(it), badge: badgeOf(it), index: it._index, ident: entryIdent(it) })
 const localTile = (f) => ({ kind: 'local', title: String(f.title ?? '—'), sub: f.ownFiles ? 'Alle Titel hier' : f.artist !== f.title ? String(f.artist ?? '') : '', subIsName: !f.ownFiles, cover: f.cover, badge: 'SD-Karte', folder: !!f.libraryIsContainer, path: f.libraryPath })
@@ -2544,11 +2544,11 @@ function libSub(g) {
   if (g.kind === 'nas') return `${g.folder.nasIsContainer ? 'Ordner' : 'Album'} · ${src}`
   if (g.entries.length === 1) {
     const e = g.entries[0]
-    const whole = (e.item.type === 'spotify' && !e.item.id && !e.item.playlistid && !e.item.showid && !e.item.audiobookid) || isTidalArtist(e.item)
+    const whole = (e.item.type === 'spotify' && !e.item.id && !e.item.trackid && !e.item.playlistid && !e.item.showid && !e.item.audiobookid) || isTidalArtist(e.item)
     // (the source already says Spotify: what kind of Spotify entry it is instead)
     // (a podcast or a station under its own name: the source says what it is - not "Podcast · Podcast")
     if ((e.item.type === 'rss' || e.item.type === 'radio') && e.title === g.artist) return src
-    const what = spotify ? (e.item.playlistid ? 'Playlist' : e.item.showid ? 'Podcast' : e.item.audiobookid ? 'Hörbuch' : 'Album') : badgeOf(e.item) || 'Eintrag'
+    const what = spotify ? (e.item.trackid ? 'Lied' : e.item.playlistid ? 'Playlist' : e.item.showid ? 'Podcast' : e.item.audiobookid ? 'Hörbuch' : 'Album') : badgeOf(e.item) || 'Eintrag'
     return `${whole ? (g.cat === 'music' ? 'Alle Alben' : 'Alle Folgen') : e.title !== g.artist ? e.title : what} · ${src}`
   }
   return `${g.entries.length} ${g.cat === 'music' ? 'Alben' : 'Folgen'} · ${src}`
@@ -2828,7 +2828,7 @@ async function loadArtistAlbums(item, box) {
 function openEntrySheet(item, back = null) {
   const isSync = (item.source ?? 'manual') === 'spotify-sync'
   // a whole Spotify artist ("Alle Folgen"): its albums are listed, as the folders of the SD card and the NAS
-  const wholeArtist = item.type === 'spotify' && item.artistid && !item.id && !item.playlistid && !item.showid && !item.audiobookid
+  const wholeArtist = item.type === 'spotify' && item.artistid && !item.id && !item.trackid && !item.playlistid && !item.showid && !item.audiobookid
   // a whole TIDAL artist: its range and the albums left out
   const tidalArtist = item.type === 'tidal' && item.tidalKind === 'artist'
   // (order, shuffle, a part of the episodes: of the entries one adds by hand - Spotify and podcasts)
@@ -3583,6 +3583,7 @@ async function libraryHave(source) {
     if (source === 'spotify' && it.type === 'spotify') {
       if (it.id) have.add(`album:${it.id}`)
       if (it.playlistid) have.add(`playlist:${it.playlistid}`)
+      if (it.trackid) have.add(`track:${it.trackid}`)
       if (it.artistid && !it.id) have.add(`artist:${it.artistid}`)
     }
     // (TIDAL: its entries - albums, playlists, whole artists)
@@ -3623,6 +3624,20 @@ const spAlbum = (a) => ({
   date: String(a.release_date ?? ''),
   single: a.album_type === 'single',
   artistIds: (a.artists ?? []).map((x) => x?.id).filter(Boolean),
+})
+
+// A song of a search: { kind: 'track', id, ... } and its album (album: the row openSpotifyAlbum takes)
+const spTrack = (t) => ({
+  kind: 'track',
+  id: t.id,
+  name: t.name,
+  t: t.name,
+  s: [spNames(t.artists), t.album?.name ?? ''].filter(Boolean).join(' · '),
+  img: spImg(t.album?.images),
+  artist: spNames(t.artists),
+  album: t.album?.id
+    ? viaSubscription({ kind: 'album', id: t.album.id, name: t.album.name ?? t.name, t: t.album.name ?? t.name, s: spNames(t.album.artists ?? t.artists), img: spImg(t.album.images), artistIds: (t.album.artists ?? t.artists ?? []).map((x) => x?.id).filter(Boolean) })
+    : null,
 })
 
 // A row of a search result: opens what it is - an artist its albums, an album the sheet to add it;
@@ -3690,7 +3705,8 @@ function drawSearch() {
     for (const img of box.querySelectorAll('img')) img.addEventListener('error', () => img.remove(), { once: true })
     for (const b of box.querySelectorAll('[data-list]')) {
       const r = lists[b.dataset.list][Number(b.dataset.i)]
-      b.onclick = () => (r.kind === 'artist' ? openSpotifyArtist(r) : r.kind === 'playlist' ? openSpotifyPlaylist(r) : openSpotifyAlbum(r))
+      b.onclick = () =>
+        r.kind === 'artist' ? openSpotifyArtist(r) : r.kind === 'playlist' ? openSpotifyPlaylist(r) : r.kind === 'track' ? openSpotifyTrack(r) : openSpotifyAlbum(r)
     }
   }
   if (search.artist) {
@@ -3727,8 +3743,8 @@ function drawSearch() {
       ? card(
           'tracks',
           'Titel',
-          (d.tracks ?? []).filter((t) => t.album?.id).map((t) => viaSubscription({ kind: 'album', id: t.album.id, name: t.album.name ?? t.name, t: t.name, s: `${spNames(t.artists)} · ${t.album?.name ?? ''}`, img: spImg(t.album?.images), artistIds: (t.album?.artists ?? t.artists ?? []).map((x) => x?.id).filter(Boolean) })),
-          `<p class="help" style="margin:0">${esc('Ein Titel kommt mit seinem ganzen Album auf die Box.')}</p>`,
+          (d.tracks ?? []).filter((t) => t.id).map(spTrack),
+          `<p class="help" style="margin:0">${esc('Ein Titel kommt allein auf die Box – oder auf Wunsch mit seinem ganzen Album.')}</p>`,
         )
       : '') +
     (show('Playlists')
@@ -3763,7 +3779,8 @@ async function openSpotifyArtist(r) {
 
 // The sheet to add something from a search to the box: picture, what it is, the category - chosen here, not before the
 // search - and the button. have: already in the library (only closing then). onAdd(category) returns true when done.
-function addSheet({ title, sub, img, have, haveText, cat, text, okLabel }, onAdd) {
+// (extra: a second way to add, { label, onAdd(category) } - a song: its whole album instead)
+function addSheet({ title, sub, img, have, haveText, cat, text, okLabel, extra }, onAdd) {
   openSheet(
     `<div class="ard-head">${img ? `<img src="${esc(img)}" alt="">` : ''}<span class="lbl"><h2 translate="no" style="margin:0">${esc(title)}</h2><small translate="no">${esc(sub ?? '')}</small></span></div>
      ${text ? `<p class="help" style="margin:0">${esc(text)}</p>` : ''}
@@ -3771,17 +3788,20 @@ function addSheet({ title, sub, img, have, haveText, cat, text, okLabel }, onAdd
        have
          ? `<p class="help" style="margin:0">${esc(haveText ?? 'Schon in der Bibliothek.')}</p><div class="btns"><button class="btn" data-close>Schließen</button></div>`
          : `<div class="field"><label for="add-cat">Hinzufügen als</label>${catSelect('add-cat', cat, false)}</div>
-            <div class="btns"><button class="btn" data-close>Abbrechen</button><button class="btn primary" data-add>${icon('plus', 18)}${esc(okLabel ?? 'Hinzufügen')}</button></div>`
+            <div class="btns"><button class="btn" data-close>Abbrechen</button>${extra ? `<button class="btn" data-extra>${esc(extra.label)}</button>` : ''}<button class="btn primary" data-add>${icon('plus', 18)}${esc(okLabel ?? 'Hinzufügen')}</button></div>`
      }`,
     (sheet, close) => {
       for (const b of sheet.querySelectorAll('[data-close]')) b.onclick = close
-      sheet.querySelector('[data-add]')?.addEventListener('click', async (e) => {
-        const btn = e.currentTarget
-        btn.disabled = true
-        const done = await onAdd(sheet.querySelector('#add-cat').value)
-        btn.disabled = false
-        if (done) close()
-      })
+      const wire = (sel, fn) =>
+        sheet.querySelector(sel)?.addEventListener('click', async (e) => {
+          const btn = e.currentTarget
+          btn.disabled = true
+          const done = await fn(sheet.querySelector('#add-cat').value)
+          btn.disabled = false
+          if (done) close()
+        })
+      wire('[data-add]', onAdd)
+      if (extra) wire('[data-extra]', extra.onAdd)
     },
   )
 }
@@ -3792,20 +3812,58 @@ function markHave(key) {
   drawSearch()
 }
 
+async function addAlbumOf(r, category) {
+  const res = await api(`${API}/library/add-album`, { method: 'POST', body: { albumId: r.id, category, name: r.name } })
+  if (!res.ok) {
+    toast('Das hat nicht geklappt', 'info')
+    return false
+  }
+  search.cat = category
+  markHave(`album:${r.id}`)
+  const sync = await fireSync()
+  toast(`Hinzugefügt: ${r.name}. ${sync}`)
+  libChanged()
+  return true
+}
 async function openSpotifyAlbum(r) {
-  addSheet({ title: r.name, sub: r.s, img: r.img, have: search.have.has(`album:${r.id}`), cat: search.cat }, async (category) => {
-    const res = await api(`${API}/library/add-album`, { method: 'POST', body: { albumId: r.id, category, name: r.name } })
-    if (!res.ok) {
-      toast('Das hat nicht geklappt', 'info')
-      return false
-    }
-    search.cat = category
-    markHave(`album:${r.id}`)
-    const sync = await fireSync()
-    toast(`Hinzugefügt: ${r.name}. ${sync}`)
-    libChanged()
-    return true
-  })
+  addSheet({ title: r.name, sub: r.s, img: r.img, have: search.have.has(`album:${r.id}`), cat: search.cat }, (category) => addAlbumOf(r, category))
+}
+
+// A song: on its own (an entry with its trackid, its name and cover - the box plays only it), or its whole album
+// (before, a song always came with its album: "Feliz Navidad" brought two Christmas albums)
+async function addSpotifyTrack(r, category) {
+  const body = { type: 'spotify', trackid: r.id, spotify_url: `https://open.spotify.com/track/${r.id}`, title: r.name, artist: r.artist || r.name, category, source: 'manual' }
+  if (r.img) body.cover = r.img
+  const res = await api('/api/add', { method: 'POST', body })
+  if (!libWriteOk(res)) return false
+  search.cat = category
+  markHave(`track:${r.id}`)
+  toast(`Hinzugefügt: ${r.name}`)
+  libChanged()
+  lib.items = null
+  return true
+}
+async function openSpotifyTrack(r) {
+  const album = r.album
+  const albumThere = !!album && (search.have.has(`album:${album.id}`) || !!album.via)
+  addSheet(
+    {
+      title: r.name,
+      sub: r.s,
+      img: r.img,
+      have: search.have.has(`track:${r.id}`),
+      haveText: 'Dieses Lied ist schon in der Bibliothek.',
+      cat: search.cat === 'audiobook' ? 'music' : search.cat,
+      text: album
+        ? albumThere
+          ? `Nur dieses Lied kommt auf die Box. Das Album „${album.name}“ ist schon in der Bibliothek.`
+          : `Nur dieses Lied kommt auf die Box – oder das ganze Album „${album.name}“.`
+        : 'Nur dieses Lied kommt auf die Box.',
+      okLabel: 'Nur dieses Lied',
+      extra: album && !albumThere ? { label: 'Ganzes Album', onAdd: (category) => addAlbumOf(album, category) } : null,
+    },
+    (category) => addSpotifyTrack(r, category),
+  )
 }
 
 // A playlist: an entry of the library as a pasted link makes it (the box fetches its tracks when it plays)
@@ -4506,18 +4564,28 @@ async function addLink(page) {
       Object.assign(body, { type: 'spotify', query: url, artist: label })
     } else if (type === 'Spotify-Link') {
       if (!url.startsWith('https://open.spotify.com/')) return toast('Spotify-Links beginnen mit https://open.spotify.com/', 'info')
-      const kinds = [['playlist', 'playlistid', 'playlist'], ['artist', 'artistid', 'artist'], ['album', 'id', 'album'], ['show', 'showid', 'show'], ['audiobook', 'audiobookid', 'audiobook']]
-      const hit = kinds.map(([k, field, check]) => [field, spotifyIdFrom(url, k), check]).find(([, id]) => id)
-      if (!hit) return toast('Diese Art von Spotify-Link kennt die Box nicht', 'info')
-      let [field, id, check] = hit
-      // a "show" link that is an audiobook at Spotify: stored as one (as the box's own add page did)
-      if (field === 'showid' && (await spotifyKnows(id, 'audiobook'))) {
-        field = 'audiobookid'
-        check = 'audiobook'
+      // a song's link: the song alone (its name and cover from the box, see track-entry.ts)
+      const trackId = spotifyIdFrom(url, 'track')
+      if (trackId) {
+        const r = await api(`/api/spotify/track/${encodeURIComponent(trackId)}`)
+        if (!r.ok || !r.body?.trackid)
+          return toast(r.status === 404 || r.status === 400 ? 'Dieses Lied kennt Spotify nicht – ist der Link richtig?' : 'Spotify hat nicht geantwortet – bitte gleich noch einmal', 'info')
+        // (what was typed in wins: a name of the tile, an own cover)
+        Object.assign(body, { ...r.body, ...body, ...(label ? { artist: label } : {}) })
+      } else {
+        const kinds = [['playlist', 'playlistid', 'playlist'], ['artist', 'artistid', 'artist'], ['album', 'id', 'album'], ['show', 'showid', 'show'], ['audiobook', 'audiobookid', 'audiobook']]
+        const hit = kinds.map(([k, field, check]) => [field, spotifyIdFrom(url, k), check]).find(([, id]) => id)
+        if (!hit) return toast('Diese Art von Spotify-Link kennt die Box nicht', 'info')
+        let [field, id, check] = hit
+        // a "show" link that is an audiobook at Spotify: stored as one (as the box's own add page did)
+        if (field === 'showid' && (await spotifyKnows(id, 'audiobook'))) {
+          field = 'audiobookid'
+          check = 'audiobook'
+        }
+        if ((await spotifyKnows(id, check)) === false) return toast('Diesen Inhalt kennt Spotify nicht – ist der Link richtig?', 'info')
+        Object.assign(body, { type: 'spotify', spotify_url: url, [field]: id })
+        if (label) body.artist = label
       }
-      if ((await spotifyKnows(id, check)) === false) return toast('Diesen Inhalt kennt Spotify nicht – ist der Link richtig?', 'info')
-      Object.assign(body, { type: 'spotify', spotify_url: url, [field]: id })
-      if (label) body.artist = label
     } else {
       if (!/^https?:\/\//.test(url)) return toast('Die URL muss mit http:// oder https:// beginnen', 'info')
       let address = url
@@ -11135,7 +11203,9 @@ const CONTROLLERS = {
                   ...(type === 'Spotify-Suche'
                     ? { help: 'Die Kachel zeigt die Alben, die Spotify dazu findet (bis zu 100). Eingrenzen mit artist:"Name" album:"Folge" – ohne AND.' }
                     : svc.spotify
-                      ? {}
+                      ? type === 'Spotify-Link'
+                        ? { help: 'Album, Playlist, Künstler, Podcast oder ein einzelnes Lied – ein Lied-Link bringt nur dieses Lied auf die Box.' }
+                        : {}
                       : { help: 'Radio: auch eine .m3u- oder .pls-Datei – die Box liest die Stream-Adresse daraus. Podcast: die Adresse des Feeds.' }),
                 }
               : it.key === 'lLabel' && type === 'Spotify-Suche'

@@ -91,7 +91,8 @@ export class ResumePage extends SwiperIonicEventsHelper {
         for (let i = 0; i < resumemedia.length; i++) {
           if (
             (resumemedia[i].id && resumemedia[i].id === clickedMedia.id) ||
-            (resumemedia[i].playlistid && resumemedia[i].playlistid === clickedMedia.id)
+            (resumemedia[i].playlistid && resumemedia[i].playlistid === clickedMedia.id) ||
+            (resumemedia[i].trackid && resumemedia[i].trackid === clickedMedia.trackid)
           ) {
             clickedMedia.index = i
             break

@@ -442,7 +442,7 @@ async function lastResumeStart(deps: HaDeps): Promise<{ url: string; type: strin
   }
   if (type === 'nas' && typeof m.nasPath === 'string' && m.nasPath) return { url: `musicsearch/nas/resume/${enc(m.nasPath)}:${track}:${pct}`, type }
   if (type === 'spotify') {
-    const ref = m.playlistid ? `playlist:${enc(String(m.playlistid))}` : m.id ? `album:${enc(String(m.id))}` : m.showid ? `episode:${enc(String(m.showid))}` : m.audiobookid ? `show:${enc(String(m.audiobookid))}` : ''
+    const ref = m.trackid ? `track:${enc(String(m.trackid))}` : m.playlistid ? `playlist:${enc(String(m.playlistid))}` : m.id ? `album:${enc(String(m.id))}` : m.showid ? `episode:${enc(String(m.showid))}` : m.audiobookid ? `show:${enc(String(m.audiobookid))}` : ''
     if (!ref) return null
     return { url: `spotify/now/spotify:${ref}:${Math.max(1, int(m.resumespotifytrack_number, 1))}:${Math.max(0, int(m.resumespotifyprogress_ms, 0))}`, type }
   }

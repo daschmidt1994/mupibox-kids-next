@@ -59,6 +59,7 @@ import { coverHidden } from './hidden-covers'
 import { OnlineCovers } from './online-covers'
 import { ardFeed, isArdFeed } from './ard-sounds'
 import { isEpisodePick } from './episode-pick'
+import { trackEntryFrom } from './track-entry'
 import { feedHostKey, feedHostsOf, isPrivateHost, neverFetched } from './lan-feeds'
 import { decodeWpaSsid, parseWpaCliScanResults, type WifiScanEntry, wifiBandOf } from './wpa-ssid'
 import { hasSink, registerAudioOutputRoutes, startAudioWatch } from './audio-output'
@@ -3981,7 +3982,7 @@ function writeJsonAtomic(file: string, data: unknown, callback: (error: Error | 
 // as a last resort.
 // (a podcast episode by its key: an address that changes with every fetch of the feed gave a second tile for it)
 // whether an entry has what it takes to be found again (see /api/addresume)
-function resumeEntryKeyed(m: { type?: string; id?: string; playlistid?: string; showid?: string; audiobookid?: string; artist?: string; title?: string; nasPath?: string; libraryPath?: string }): boolean {
+function resumeEntryKeyed(m: { type?: string; id?: string; trackid?: string; playlistid?: string; showid?: string; audiobookid?: string; artist?: string; title?: string; nasPath?: string; libraryPath?: string }): boolean {
   const has = (v: unknown) => typeof v === 'string' && v.length > 0
   switch (m?.type) {
     case 'rss':
@@ -3991,16 +3992,16 @@ function resumeEntryKeyed(m: { type?: string; id?: string; playlistid?: string; 
     case 'library':
       return has(m.libraryPath) || (has(m.artist) && has(m.title))
     case 'spotify':
-      return has(m.id) || has(m.playlistid) || has(m.showid) || has(m.audiobookid)
+      return has(m.id) || has(m.trackid) || has(m.playlistid) || has(m.showid) || has(m.audiobookid)
     default:
       return has(m?.id) || (has(m?.artist) && has(m?.title))
   }
 }
 
-const resumeKeyOf = (m: { type?: string; id?: string; playlistid?: string; showid?: string; audiobookid?: string; artist?: string; title?: string }) =>
+const resumeKeyOf = (m: { type?: string; id?: string; trackid?: string; playlistid?: string; showid?: string; audiobookid?: string; artist?: string; title?: string }) =>
   [
     m?.type || '',
-    m?.playlistid || m?.showid || m?.audiobookid || (m?.type === 'rss' && m?.id ? episodeKey(m.id) : m?.id) || `${m?.artist || ''}::${m?.title || ''}`,
+    m?.trackid || m?.playlistid || m?.showid || m?.audiobookid || (m?.type === 'rss' && m?.id ? episodeKey(m.id) : m?.id) || `${m?.artist || ''}::${m?.title || ''}`,
   ].join('|')
 
 // AR5-18: when mplayer fires playlist-finish, backend-player POSTs
@@ -4206,7 +4207,7 @@ app.post('/api/deleteresume', (req, res) => {
 // Checks for /api/edit and /api/delete. The parents' web app sends the entry as it knew it
 // ("original"); if the library changed in between (Smart-Sync, another edit), the index may point to a
 // different entry by now, and editing or deleting it would hit the wrong one.
-const LIBRARY_ID_KEYS = ['type', 'id', 'artistid', 'playlistid', 'showid', 'audiobookid', 'title', 'artist', 'category']
+const LIBRARY_ID_KEYS = ['type', 'id', 'trackid', 'artistid', 'playlistid', 'showid', 'audiobookid', 'title', 'artist', 'category']
 function sameLibraryEntry(a: unknown, b: unknown): boolean {
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
   const x = a as Record<string, unknown>
@@ -4623,6 +4624,31 @@ app.get('/api/spotify/show/:showId/episodes', async (req, res) => {
 })
 
 // Get album details
+// A single song for the library (the parents' app: a song's link, or "Nur dieses Lied" in the search): the entry
+// to add, with its name and cover (see track-entry.ts)
+app.get('/api/spotify/track/:trackId', async (req, res) => {
+  if (!spotifyApiService) {
+    res.status(503).json({ error: 'Spotify API service not available' })
+    return
+  }
+  const trackId = req.params.trackId
+  if (!SPOTIFY_ID.test(trackId ?? '')) {
+    res.status(400).json({ error: 'invalid id' })
+    return
+  }
+  try {
+    const entry = trackEntryFrom(await spotifyApiService.getTrack(trackId))
+    if (!entry) {
+      res.status(404).json({ error: 'Track not found' })
+      return
+    }
+    res.status(200).json(entry)
+  } catch (error) {
+    console.error(`${new Date().toLocaleString()}: [MuPiBox-Server] Error getting track:`, error)
+    res.status(500).json({ error: 'Failed to get track', message: error instanceof Error ? error.message : 'Unknown error' })
+  }
+})
+
 app.get('/api/spotify/album/:albumId', async (req, res) => {
   if (!spotifyApiService) {
     res.status(503).json({ error: 'Spotify API service not available' })

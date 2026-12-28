@@ -107,6 +107,7 @@ function onMessage(m) {
       break
     case 'track_changed':
       if (state) state.item = sameItem(state.item, m.item)
+      singleSongCheck(uriOf(m.item))
       break
     case 'playback_changed':
       if (state && state.status !== m.status) log.info(`${new Date().toLocaleString()}: [Soloist] now ${m.status}`)
@@ -347,16 +348,46 @@ function untilLoaded(ms) {
   }, ms)
 }
 
+// A single song of the library (spotify:track:<id>): only that song plays. Spotify hangs songs of its own on a song
+// played without an album around it (autoplay) - those must not reach the children: when another song follows
+// (it ended, or a child skipped), Soloist is paused. Soloist reports the song it played before right after the play,
+// so the check begins once the asked-for song is there (or, if Spotify swapped it for another version of it, once
+// the play has loaded). Cleared by the next play.
+let singleSong = null // { asked, playing }
+function singleSongCheck(uri) {
+  const s = singleSong
+  if (!s || !uri) return
+  if (!s.playing) {
+    if (uri === s.asked) s.playing = uri
+    return
+  }
+  if (uri === s.playing) return
+  singleSong = null
+  log.info(`${new Date().toLocaleString()}: [Soloist] single song over (${s.playing} -> ${uri}) - paused`)
+  command({ command: 'pause' }).catch(() => {})
+}
+
 async function playNow(options = {}, retried = false) {
   const uri = options.context_uri || options.uris?.[0]
   if (!uri) {
     await command({ command: 'play' })
     return { body: {} }
   }
+  const song = kindOf(uri) === 'track' ? { asked: uri, playing: null } : null
+  singleSong = song
   // (a track came 0.2 s after the play; a restart and its login take about 2 s - waiting 8 s made the children wait 10 s
   // for the first play after the box was switched on)
   const started = waitFor(hasTrack, 4000)
   const loaded = untilLoaded(LOAD_MS)
+  // (Spotify may play another version of the song under its own uri: then the song it plays 1.5 s after the load counts)
+  if (song)
+    loaded.then((ok) => {
+      if (ok)
+        setTimeout(() => {
+          if (singleSong === song && !song.playing && state?.status === 'playing')
+            song.playing = uriOf(state?.item) || null
+        }, 1500).unref?.()
+    })
   await command({ command: 'play', uri })
   // (seen after a start of the box: Soloist logged in, took the album, said "playing" - and resolved no track, until it
   // was restarted; seen again with the clock synchronised, the first play 75 s after its login)

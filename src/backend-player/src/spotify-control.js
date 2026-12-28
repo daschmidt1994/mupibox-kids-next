@@ -2380,7 +2380,9 @@ function playMe() {
     log.debug(`${now()}: [Spotify Control] Playing on device: ${activeDevice}`)
   }
 
-  if (contextUri.split(':')[1] === 'episode') {
+  // (an episode or a single song of the library: played as itself, without an album or show around it)
+  const kind = contextUri.split(':')[1]
+  if (kind === 'episode' || kind === 'track') {
     playOptions.uris = [contextUri]
     playOnDevice(playOptions).then(
       (_data) => {
